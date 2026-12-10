@@ -77,30 +77,33 @@ local function export(reload)
             finish(data, reload)
             return
         end
-        local function skip()
+        local function skip(reason)
+            print("Guildsync: " .. e.title .. ": " .. tostring(reason or "unknown error"))
             failures = failures + 1
             e.participantsComplete = false
             C_Timer.After(0.3,nextEvent)
         end
         local success, idx = pcall(C_Calendar.GetGuildEventSelectionInfo,i)
-        if not success or not idx then skip(); return end
+        if not success or not idx then skip("no selection index: " .. tostring(idx)); return end
         local day = C_Calendar.GetDayEvent(idx.offsetMonths,idx.monthDay,idx.eventIndex)
-        if not day or tostring(day.eventID) ~= e.id then skip(); return end
+        if not day then skip("day event missing"); return end
+        if day.eventID and tostring(day.eventID) ~= e.id and day.title ~= e.title then skip("event mismatch: " .. tostring(day.eventID) .. " / " .. tostring(day.title)); return end
         if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
-        local attempts, complete = 0, false
+        local attempts, complete, notified, stable, lastSignature = 0, false, false, 0, nil
         local listener = CreateFrame("Frame")
         listener:RegisterEvent("CALENDAR_UPDATE_INVITE_LIST")
         listener:SetScript("OnEvent",function(_,_,hasCompleteList)
+            notified = true
             if hasCompleteList == true then complete = true end
         end)
         local opened, result = pcall(C_Calendar.OpenEvent,idx.offsetMonths,idx.monthDay,idx.eventIndex)
-        if not opened or result == false then listener:UnregisterAllEvents(); skip(); return end
+        if not opened or result == false then listener:UnregisterAllEvents(); skip("OpenEvent failed: " .. tostring(result)); return end
         local function read()
             attempts = attempts + 1
             local current = C_Calendar.GetEventIndex()
             local info = C_Calendar.GetEventInfo()
             local matched = current and current.offsetMonths == idx.offsetMonths and current.monthDay == idx.monthDay and current.eventIndex == idx.eventIndex and info and info.title == e.title
-            if matched and not C_Calendar.IsActionPending() and complete then
+            if matched and not C_Calendar.IsActionPending() then
                 local list = {__array=true}
                 local n = C_Calendar.GetNumInvites()
                 local valid = type(n) == "number"
@@ -112,6 +115,14 @@ local function export(reload)
                     end
                 end
                 if valid then
+                    local signature = json(list)
+                    if signature == lastSignature then stable = stable + 1 else stable = 0; lastSignature = signature end
+                    if not complete and not (notified and n > 0 and stable >= 4) and not (n > 0 and stable >= 8) then
+                        valid = false
+                    end
+                end
+                if valid then
+                    print("Guildsync: " .. e.title .. ": " .. n .. " participants")
                     e.participants=list
                     e.participantsComplete=true
                     e.description=info.description or ""
@@ -121,10 +132,10 @@ local function export(reload)
                     return
                 end
             end
-            if attempts >= 20 then
+            if attempts >= 40 then
                 listener:UnregisterAllEvents()
                 if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
-                skip()
+                skip("timeout; matched=" .. tostring(matched) .. ", pending=" .. tostring(C_Calendar.IsActionPending()) .. ", inviteUpdate=" .. tostring(notified) .. ", complete=" .. tostring(complete) .. ", count=" .. tostring(C_Calendar.GetNumInvites()))
             else C_Timer.After(0.25,read) end
         end
         C_Timer.After(0.25,read)
