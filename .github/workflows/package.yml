@@ -1,0 +1,17 @@
+name: Addon package
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - run: luac5.1 -p Guildsync/Guildsync.lua
+      - run: zip -r Guildsync.zip Guildsync
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guildsync-Addon
+          path: Guildsync.zip
