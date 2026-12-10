@@ -58,20 +58,35 @@ local function collect()
 end
 local scan
 local autoEnabled = true
-local function busy()
-    return (InCombatLockdown and InCombatLockdown()) or (CalendarFrame and CalendarFrame:IsShown()) or (C_Calendar and C_Calendar.IsEventOpen and C_Calendar.IsEventOpen())
+local queued = false
+local lastAttempt = 0
+local ownEvent = nil
+local function calendarVisible()
+    return CalendarFrame and CalendarFrame:IsShown()
 end
-local function finish(data)
+local function busy()
+    return (InCombatLockdown and InCombatLockdown()) or calendarVisible() or (C_Calendar and C_Calendar.IsEventOpen and C_Calendar.IsEventOpen())
+end
+local function closeOwnedEvent()
+    if not ownEvent then return end
+    local current = C_Calendar.GetEventIndex()
+    if current and current.offsetMonths == ownEvent.offsetMonths and current.monthDay == ownEvent.monthDay and current.eventIndex == ownEvent.eventIndex and not calendarVisible() and not (InCombatLockdown and InCombatLockdown()) then
+        pcall(C_Calendar.CloseEvent)
+    end
+    ownEvent = nil
+end
+local function finish(data, automatic)
     data.exportedAt = time()
     local payload = json(data)
     GuildsyncDB = {payload=payload, autoEnabled=autoEnabled}
     local total = 0
     for _,event in ipairs(data.events) do total = total + #(event.participants or {}) end
     print("|cff55ff88Guildsync:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
-    print("|cffffff00Guildsync:|r Type /reload manually or log out to write SavedVariables to disk.")
+    if not automatic then print("|cffffff00Guildsync:|r Type /reload manually or log out to write SavedVariables to disk.") end
 end
 local function export(automatic)
     if automatic and busy() then return end
+    lastAttempt = GetTime()
     if scan then print("Guildsync: scan already running"); return end
     if automatic and C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
     local ok, data, err = pcall(collect)
@@ -86,7 +101,7 @@ local function export(automatic)
             print("Guildsync: " .. failures .. " participant lists unavailable.")
             if automatic and (failures > 0 or #data.events == 0) then
                 print("Guildsync: incomplete automatic scan; previous snapshot retained. Use /gs sync to export an intentionally empty calendar.")
-            else finish(data) end
+            else finish(data, automatic) end
             return
         end
         local function skip(reason)
@@ -115,10 +130,14 @@ local function export(automatic)
         end)
         local opened, result = pcall(C_Calendar.OpenEvent,idx.offsetMonths,idx.monthDay,idx.eventIndex)
         if not opened or result == false then listener:UnregisterAllEvents(); skip("OpenEvent failed: " .. tostring(result)); return end
+        ownEvent = idx
         local function read()
             if automatic and ((InCombatLockdown and InCombatLockdown()) or (CalendarFrame and CalendarFrame:IsShown())) then
                 listener:UnregisterAllEvents()
                 scan = nil
+                -- Do not close a calendar that the player is now using. If combat started,
+                -- cleanup the addon-owned selection when combat ends.
+                if calendarVisible() then ownEvent = nil end
                 return
             end
             attempts = attempts + 1
@@ -149,14 +168,14 @@ local function export(automatic)
                     e.participantsComplete=true
                     e.description=info.description or ""
                     listener:UnregisterAllEvents()
-                    C_Calendar.CloseEvent()
+                    if automatic then closeOwnedEvent() else C_Calendar.CloseEvent(); ownEvent = nil end
                     C_Timer.After(0.3,nextEvent)
                     return
                 end
             end
             if attempts >= 40 then
                 listener:UnregisterAllEvents()
-                if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
+                if automatic then closeOwnedEvent() elseif C_Calendar.IsEventOpen() then C_Calendar.CloseEvent(); ownEvent = nil end
                 skip("timeout; matched=" .. tostring(matched) .. ", pending=" .. tostring(C_Calendar.IsActionPending()) .. ", inviteUpdate=" .. tostring(notified) .. ", complete=" .. tostring(complete) .. ", count=" .. tostring(C_Calendar.GetNumInvites()))
             else C_Timer.After(0.25,read) end
         end
@@ -167,6 +186,14 @@ local function export(automatic)
 end
 local function automaticTick()
     if autoEnabled and not scan and not busy() then export(true) end
+end
+local function queueAutomatic()
+    if not autoEnabled or scan or queued or GetTime()-lastAttempt < 30 then return end
+    queued = true
+    C_Timer.After(5,function()
+        queued = false
+        automaticTick()
+    end)
 end
 SLASH_GUILDSYNC1 = "/gs"
 SLASH_GUILDSYNC2 = "/guildsync"
@@ -193,6 +220,9 @@ SlashCmdList.GUILDSYNC = function(msg)
 end
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_LOGOUT")
+f:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(f.RegisterEvent,f,"CALENDAR_UPDATE_EVENT_LIST")
+pcall(f.RegisterEvent,f,"CALENDAR_UPDATE_GUILD_EVENTS")
 f:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         autoEnabled = not GuildsyncDB or GuildsyncDB.autoEnabled ~= false
@@ -200,6 +230,11 @@ f:SetScript("OnEvent",function(_,event)
         C_Timer.After(20, automaticTick)
         C_Timer.NewTicker(300, automaticTick)
         print("Guildsync: automatic calendar scans enabled by default; disk export on logout or /reload.")
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        if not scan then closeOwnedEvent() end
+        queueAutomatic()
+    elseif event=="CALENDAR_UPDATE_EVENT_LIST" or event=="CALENDAR_UPDATE_GUILD_EVENTS" then
+        queueAutomatic()
     elseif event=="PLAYER_LOGOUT" then
         -- Keep last completed asynchronous scan; logout cannot wait for invites.
     end
