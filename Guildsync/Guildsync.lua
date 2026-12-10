@@ -56,12 +56,81 @@ local function collect()
     if type(realm) ~= "string" or not realm:match("%S") then realm = "Forever" end
     return {schemaVersion=1,guild=guild,realm=realm,exportedAt=time(),events=events}
 end
-local function export()
-    local ok, data, err = pcall(collect)
-    if not ok or not data then print("|cffff5555Guildsync:|r " .. tostring(ok and err or data)); return false end
+local scan
+local function finish(data, reload)
     GuildsyncDB = {payload=json(data)}
-    print("|cff55ff88Guildsync:|r " .. #data.events .. " events exported. /reload or logout to save.")
-    return true
+    print("|cff55ff88Guildsync:|r " .. #data.events .. " events exported.")
+    if reload then ReloadUI() end
+end
+local function export(reload)
+    if scan then print("Guildsync: scan already running"); return end
+    local ok, data, err = pcall(collect)
+    if not ok or not data then print("Guildsync: " .. tostring(ok and err or data)); return end
+    scan = true
+    local i, failures = 0, 0
+    local function nextEvent()
+        i = i + 1
+        local e = data.events[i]
+        if not e then
+            scan = nil
+            print("Guildsync: " .. failures .. " participant lists unavailable.")
+            finish(data, reload)
+            return
+        end
+        local function skip()
+            failures = failures + 1
+            e.participantsComplete = false
+            C_Timer.After(0.3,nextEvent)
+        end
+        local success, idx = pcall(C_Calendar.GetGuildEventSelectionInfo,i)
+        if not success or not idx then skip(); return end
+        local day = C_Calendar.GetDayEvent(idx.offsetMonths,idx.monthDay,idx.eventIndex)
+        if not day or tostring(day.eventID) ~= e.id then skip(); return end
+        if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
+        local attempts, complete = 0, false
+        local listener = CreateFrame("Frame")
+        listener:RegisterEvent("CALENDAR_UPDATE_INVITE_LIST")
+        listener:SetScript("OnEvent",function(_,_,hasCompleteList)
+            if hasCompleteList == true then complete = true end
+        end)
+        local opened, result = pcall(C_Calendar.OpenEvent,idx.offsetMonths,idx.monthDay,idx.eventIndex)
+        if not opened or result == false then listener:UnregisterAllEvents(); skip(); return end
+        local function read()
+            attempts = attempts + 1
+            local current = C_Calendar.GetEventIndex()
+            local info = C_Calendar.GetEventInfo()
+            local matched = current and current.offsetMonths == idx.offsetMonths and current.monthDay == idx.monthDay and current.eventIndex == idx.eventIndex and info and info.title == e.title
+            if matched and not C_Calendar.IsActionPending() and complete then
+                local list = {__array=true}
+                local n = C_Calendar.GetNumInvites()
+                local valid = type(n) == "number"
+                if valid then
+                    for j=1,n do
+                        local p = C_Calendar.EventGetInvite(j)
+                        if not p or not p.name then valid = false; break end
+                        list[#list+1] = {name=p.name,class=tostring(p.classFilename or ""),className=tostring(p.className or ""),status=tonumber(p.inviteStatus) or -1,level=tonumber(p.level) or 0}
+                    end
+                end
+                if valid then
+                    e.participants=list
+                    e.participantsComplete=true
+                    e.description=info.description or ""
+                    listener:UnregisterAllEvents()
+                    C_Calendar.CloseEvent()
+                    C_Timer.After(0.3,nextEvent)
+                    return
+                end
+            end
+            if attempts >= 20 then
+                listener:UnregisterAllEvents()
+                if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
+                skip()
+            else C_Timer.After(0.25,read) end
+        end
+        C_Timer.After(0.25,read)
+    end
+    print("Guildsync: scanning participant lists. Do not interact with calendar.")
+    nextEvent()
 end
 SLASH_GUILDSYNC1 = "/gs"
 SLASH_GUILDSYNC2 = "/guildsync"
@@ -72,8 +141,8 @@ SlashCmdList.GUILDSYNC = function(msg)
             if ok and type(info)=="table" then for k,v in pairs(info) do print(tostring(k),tostring(v)); if type(v)=="table" then for a,b in pairs(v) do print("  "..tostring(a),tostring(b)) end end end else print(tostring(info)) end
         end
     elseif msg == "sync" then
-        if export() then ReloadUI() end
-    elseif msg == "export" then export()
+        export(true)
+    elseif msg == "export" then export(false)
     else print("Guildsync: /gs export | /gs sync | /gs debug") end
 end
 f:RegisterEvent("PLAYER_LOGIN")
@@ -83,8 +152,6 @@ f:SetScript("OnEvent",function(_,event)
         if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
         print("Guildsync loaded. Open calendar, then /gs sync.")
     elseif event=="PLAYER_LOGOUT" then
-        -- Preserve the last explicit export if calendar data is unavailable.
-        local ok,data=pcall(collect)
-        if ok and data and #data.events>0 then GuildsyncDB={payload=json(data)} end
+        -- Keep last completed asynchronous scan; logout cannot wait for invites.
     end
 end)
