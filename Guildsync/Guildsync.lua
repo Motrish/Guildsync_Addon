@@ -57,12 +57,16 @@ local function collect()
     return {schemaVersion=1,guild=guild,realm=realm,exportedAt=time(),events=events}
 end
 local scan
-local function finish(data, reload)
-    GuildsyncDB = {payload=json(data)}
-    print("|cff55ff88Guildsync:|r " .. #data.events .. " events exported.")
-    if reload then ReloadUI() end
+local function finish(data)
+    data.exportedAt = time()
+    local payload = json(data)
+    GuildsyncDB = {payload=payload}
+    local total = 0
+    for _,event in ipairs(data.events) do total = total + #(event.participants or {}) end
+    print("|cff55ff88Guildsync:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
+    print("|cffffff00Guildsync:|r Type /reload manually or log out to write SavedVariables to disk.")
 end
-local function export(reload)
+local function export()
     if scan then print("Guildsync: scan already running"); return end
     local ok, data, err = pcall(collect)
     if not ok or not data then print("Guildsync: " .. tostring(ok and err or data)); return end
@@ -74,7 +78,7 @@ local function export(reload)
         if not e then
             scan = nil
             print("Guildsync: " .. failures .. " participant lists unavailable.")
-            finish(data, reload)
+            finish(data)
             return
         end
         local function skip(reason)
@@ -152,8 +156,8 @@ SlashCmdList.GUILDSYNC = function(msg)
             if ok and type(info)=="table" then for k,v in pairs(info) do print(tostring(k),tostring(v)); if type(v)=="table" then for a,b in pairs(v) do print("  "..tostring(a),tostring(b)) end end end else print(tostring(info)) end
         end
     elseif msg == "sync" then
-        export(true)
-    elseif msg == "export" then export(false)
+        export()
+    elseif msg == "export" then export()
     else print("Guildsync: /gs export | /gs sync | /gs debug") end
 end
 f:RegisterEvent("PLAYER_LOGIN")
@@ -161,7 +165,7 @@ f:RegisterEvent("PLAYER_LOGOUT")
 f:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
-        print("Guildsync loaded. Open calendar, then /gs sync.")
+        print("Guildsync loaded. Open calendar, run /gs sync, then manually /reload when finished.")
     elseif event=="PLAYER_LOGOUT" then
         -- Keep last completed asynchronous scan; logout cannot wait for invites.
     end
