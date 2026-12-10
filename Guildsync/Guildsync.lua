@@ -52,7 +52,9 @@ local function collect()
             inviteStatus = tostring(info.inviteStatus or "")
         }
     end
-    return {schemaVersion=1,guild=guild,realm=GetRealmName(),exportedAt=time(),events=events}
+    local realm = GetRealmName()
+    if type(realm) ~= "string" or not realm:match("%S") then realm = "Forever" end
+    return {schemaVersion=1,guild=guild,realm=realm,exportedAt=time(),events=events}
 end
 local function export()
     local ok, data, err = pcall(collect)
