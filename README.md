@@ -1,10 +1,16 @@
-# Guildsync Addon v0.2.0
+# Guildsync Addon v0.3.0
 
-Copy the Guildsync folder into Interface/AddOns. Enable the addon (including outdated addons if needed). Open the native guild calendar and wait for its data, then run /gs sync. This exports and reloads the UI so WoW writes WTF/Account/<account>/SavedVariables/Guildsync.lua.
+Copy Guildsync into Interface/AddOns or install it using the Guildsync Windows client. Enable the addon in WoW Forever.
 
-Commands: /gs export, /gs sync, /gs debug. The debug command prints the first event's API fields. The addon scans each event asynchronously on /gs sync or /gs export. Wait until it finishes; do not interact with the calendar during the scan. Logout saves the last completed scan.
+Automatic scans run after login, every five minutes and after supported calendar change notifications. They defer while in combat or while the visible calendar is in use. The addon stores its latest completed snapshot in SavedVariables. WoW flushes that data only when logging out, exiting or manually reloading the UI. No automatic reload is performed.
 
-This is an initial implementation: the Forever client API response shape and TOC interface number must be verified in-game. Participant rosters are exported when the client reports a complete invite list. Missing lists are marked incomplete. Event dates are game-calendar local times, not UTC.
+Commands:
+- /gs sync or /gs export: manually scan the calendar, then use /reload or log out to write the export.
+- /gs auto on and /gs auto off: toggle background scanning.
+- /gs debug: inspect the calendar API.
 
-Server: https://github.com/Motrish/Guildsync_Server
-Uploader: https://github.com/Motrish/Guildsync_Sync
+An incomplete or empty automatic scan retains the previous snapshot to avoid accidental data loss; an intentionally empty calendar currently requires a manual scan. The background scan behavior and actual Forever invite status values require in-game testing. The uploader uses https://guildsync.motrish.de.
+
+Ginvite integration is handled separately by the desktop client; the addon does not depend on Ginvite.
+
+Source: https://github.com/Motrish/Guildsync_Sync and https://github.com/Motrish/Guildsync_Server
