@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Guildsync
 ## Notes: Export native guild calendar
-## Version: 0.2.0
+## Version: 0.3.0
 ## SavedVariables: GuildsyncDB
 Guildsync.lua
