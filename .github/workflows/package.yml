@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -11,7 +13,32 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: luac5.1 -p Guildsync/Guildsync.lua
       - run: zip -r Guildsync.zip Guildsync
+      - run: sha256sum Guildsync.zip > Guildsync.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: Guildsync-Addon
-          path: Guildsync.zip
+          path: |
+            Guildsync.zip
+            Guildsync.zip.sha256
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-addon-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Guildsync-Addon
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded commit"; exit 0; fi
+          tag="auto-$GITHUB_RUN_NUMBER-$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$tag" Guildsync.zip Guildsync.zip.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Guildsync Addon – Build $GITHUB_RUN_NUMBER" --notes "Lua syntax-checked main build: $GITHUB_SHA"
