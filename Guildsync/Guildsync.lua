@@ -137,17 +137,22 @@ local function finish(data, automatic)
     GuildsyncDB = {payload=payload, autoEnabled=autoEnabled}
     local total = 0
     for _,event in ipairs(data.events) do total = total + #(event.participants or {}) end
-    print("|cff55ff88Guildwatch:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
-    if not automatic then print("|cffffff00Guildwatch:|r Type /reload manually or log out to write SavedVariables to disk.") end
+    if not automatic then
+        print("|cff55ff88Guildwatch:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
+        print("|cffffff00Guildwatch:|r Type /reload manually or log out to write SavedVariables to disk.")
+    end
 end
 local function export(automatic)
+    local function report(message)
+        if not automatic then print(message) end
+    end
     if automatic and busy() then return end
     requestRoster()
     lastAttempt = GetTime()
-    if scan then print("Guildwatch: scan already running"); return end
+    if scan then report("Guildwatch: scan already running"); return end
     if automatic and C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
     local ok, data, err = pcall(collect)
-    if not ok or not data then print("Guildwatch: " .. tostring(ok and err or data)); return end
+    if not ok or not data then report("Guildwatch: " .. tostring(ok and err or data)); return end
     scan = true
     local i, failures = 0, 0
     local function nextEvent()
@@ -155,14 +160,14 @@ local function export(automatic)
         local e = data.events[i]
         if not e then
             scan = nil
-            print("Guildwatch: " .. failures .. " participant lists unavailable.")
+            report("Guildwatch: " .. failures .. " participant lists unavailable.")
             if automatic and (failures > 0 or #data.events == 0) then
-                print("Guildwatch: incomplete automatic scan; previous snapshot retained. Use /gs sync to export an intentionally empty calendar.")
+                report("Guildwatch: incomplete automatic scan; previous snapshot retained. Use /gs sync to export an intentionally empty calendar.")
             else finish(data, automatic) end
             return
         end
         local function skip(reason)
-            print("Guildwatch: " .. e.title .. ": " .. tostring(reason or "unknown error"))
+            report("Guildwatch: " .. e.title .. ": " .. tostring(reason or "unknown error"))
             failures = failures + 1
             e.participantsComplete = false
             C_Timer.After(0.3,nextEvent)
@@ -174,7 +179,7 @@ local function export(automatic)
         if day.eventID and tostring(day.eventID) ~= e.id and day.title ~= e.title then skip("event mismatch: " .. tostring(day.eventID) .. " / " .. tostring(day.title)); return end
         if automatic and busy() then
             scan = nil
-            print("Guildwatch: automatic scan deferred; previous snapshot retained.")
+            report("Guildwatch: automatic scan deferred; previous snapshot retained.")
             return
         end
         if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
@@ -220,7 +225,7 @@ local function export(automatic)
                     end
                 end
                 if valid then
-                    print("Guildwatch: " .. e.title .. ": " .. n .. " participants")
+                    report("Guildwatch: " .. e.title .. ": " .. n .. " participants")
                     e.participants=list
                     e.participantsComplete=true
                     e.description=info.description or ""
@@ -238,7 +243,7 @@ local function export(automatic)
         end
         C_Timer.After(0.25,read)
     end
-    print("Guildwatch: scanning participant lists. Do not interact with calendar.")
+    report("Guildwatch: scanning participant lists. Do not interact with calendar.")
     nextEvent()
 end
 local function automaticTick()
@@ -292,7 +297,6 @@ f:SetScript("OnEvent",function(_,event)
         if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
         C_Timer.After(20, automaticTick)
         C_Timer.NewTicker(300, automaticTick)
-        print("Guildwatch: automatic calendar scans enabled by default; disk export on logout or /reload.")
     elseif event=="PLAYER_REGEN_ENABLED" then
         if not scan then closeOwnedEvent() end
         queueAutomatic()
