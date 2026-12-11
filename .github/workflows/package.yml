@@ -13,6 +13,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: luac5.1 -p Guildsync/Guildsync.lua
       - run: lua5.1 tests/realm.lua
+      - run: lua5.1 tests/quiet.lua
       - run: zip -r Guildsync.zip Guildsync
       - run: sha256sum Guildsync.zip > Guildsync.zip.sha256
       - uses: actions/upload-artifact@v4
