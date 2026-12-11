@@ -42,4 +42,4 @@ jobs:
           if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded commit"; exit 0; fi
           tag="auto-$GITHUB_RUN_NUMBER-$GITHUB_SHA"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$tag" Guildsync.zip Guildsync.zip.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Guildsync Addon – Build $GITHUB_RUN_NUMBER" --notes "Lua syntax-checked main build: $GITHUB_SHA"
+          gh release create "$tag" Guildsync.zip Guildsync.zip.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Guildwatch Addon – Build $GITHUB_RUN_NUMBER" --notes "Lua syntax-checked main build: $GITHUB_SHA"

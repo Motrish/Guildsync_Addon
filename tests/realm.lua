@@ -11,7 +11,7 @@ dofile("Guildsync/Guildsync.lua")
 local function check(h,p,r,expected)
   flags={h,p,r}
   SlashCmdList.GUILDSYNC("realm")
-  assert(logged=="Guildsync: region=EU, ruleset="..expected..", faction=Alliance",logged)
+  assert(logged=="Guildwatch: region=EU, ruleset="..expected..", faction=Alliance",logged)
 end
 check(false,false,false,"PvE")
 check(false,true,false,"PvP")
