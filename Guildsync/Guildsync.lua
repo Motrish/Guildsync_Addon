@@ -22,6 +22,29 @@ local function json(v)
     table.sort(out)
     return "{" .. table.concat(out, ",") .. "}"
 end
+local CLASS_TOKENS = {WARRIOR=true,PALADIN=true,HUNTER=true,ROGUE=true,PRIEST=true,SHAMAN=true,MAGE=true,WARLOCK=true,DRUID=true}
+local function requestRoster()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
+    elseif GuildRoster then pcall(GuildRoster) end
+end
+local function collectGuildMembers()
+    if not GetNumGuildMembers or not GetGuildRosterInfo then return nil end
+    local n = GetNumGuildMembers()
+    if type(n)~="number" or n<1 or n>5000 then return nil end
+    local members, seen = {__array=true}, {}
+    for i=1,n do
+        -- Only name, level, class. Notes, GUIDs and online status are never exported.
+        local ok,name,_,_,level,_,_,_,_,_,_,class = pcall(GetGuildRosterInfo,i)
+        if ok and type(name)=="string" and name~="" and type(class)=="string" and CLASS_TOKENS[class] and not seen[name:lower()] then
+            local lv=tonumber(level)
+            if lv and lv>=1 and lv<=100 then
+                seen[name:lower()]=true
+                members[#members+1]={name=name,level=lv,classToken=class}
+            end
+        end
+    end
+    if #members>0 then return members end
+end
 local function collect()
     local guild = GetGuildInfo("player")
     if not guild then return nil, "Not in a guild" end
@@ -77,6 +100,8 @@ local function closeOwnedEvent()
 end
 local function finish(data, automatic)
     data.exportedAt = time()
+    local ok, members = pcall(collectGuildMembers)
+    if ok and members then data.guildMembers=members end
     local payload = json(data)
     GuildsyncDB = {payload=payload, autoEnabled=autoEnabled}
     local total = 0
@@ -86,6 +111,7 @@ local function finish(data, automatic)
 end
 local function export(automatic)
     if automatic and busy() then return end
+    requestRoster()
     lastAttempt = GetTime()
     if scan then print("Guildsync: scan already running"); return end
     if automatic and C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
@@ -226,6 +252,7 @@ pcall(f.RegisterEvent,f,"CALENDAR_UPDATE_GUILD_EVENTS")
 f:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         autoEnabled = not GuildsyncDB or GuildsyncDB.autoEnabled ~= false
+        requestRoster()
         if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
         C_Timer.After(20, automaticTick)
         C_Timer.NewTicker(300, automaticTick)
