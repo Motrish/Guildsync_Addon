@@ -45,6 +45,37 @@ local function collectGuildMembers()
     end
     if #members>0 then return members end
 end
+local function detectedIdentity()
+    local function safe(fn,...)
+        if type(fn) ~= "function" then return nil end
+        local ok,value = pcall(fn,...)
+        if not ok or (issecretvalue and issecretvalue(value)) then return nil end
+        return value
+    end
+    local rules = Enum and Enum.GameRule
+    local query = C_GameRules and C_GameRules.IsGameRuleActive
+    local function rule(key)
+        if not rules or rules[key] == nil then return nil end
+        local v = safe(query,rules[key])
+        if type(v) == "boolean" then return v end
+        return nil
+    end
+    local hardcore,pvp,rp = rule("HardcoreRuleset"),rule("PvPRuleset"),rule("RPRuleset")
+    local ruleset = ""
+    if hardcore == true then ruleset="Hardcore"
+    elseif hardcore == false and pvp ~= nil and rp ~= nil then
+        if pvp and rp then ruleset="RP-PvP"
+        elseif pvp then ruleset="PvP"
+        elseif rp then ruleset="RP-PvE"
+        else ruleset="PvE" end
+    end
+    local regions = {[1]="US",[2]="KR",[3]="EU",[4]="TW",[5]="CN"}
+    local regionId = safe(GetCurrentRegion)
+    local region = type(regionId)=="number" and regions[regionId] or ""
+    local faction = safe(UnitFactionGroup,"player")
+    if faction~="Alliance" and faction~="Horde" then faction="" end
+    return region or "",ruleset,faction
+end
 local function collect()
     local guild = GetGuildInfo("player")
     if not guild then return nil, "Not in a guild" end
@@ -75,9 +106,9 @@ local function collect()
             inviteStatus = tostring(info.inviteStatus or "")
         }
     end
-    local realm = GetRealmName()
-    if type(realm) ~= "string" or not realm:match("%S") then realm = "Forever" end
-    return {schemaVersion=1,guild=guild,realm=realm,exportedAt=time(),events=events}
+    local region,ruleset,faction = detectedIdentity()
+    -- Legacy transport realm remains stable until the server migrates the guild.
+    return {schemaVersion=1,guild=guild,realm="Forever",region=region,ruleset=ruleset,faction=faction,exportedAt=time(),events=events}
 end
 local scan
 local autoEnabled = true
@@ -224,7 +255,10 @@ end
 SLASH_GUILDSYNC1 = "/gs"
 SLASH_GUILDSYNC2 = "/guildsync"
 SlashCmdList.GUILDSYNC = function(msg)
-    if msg == "debug" then
+    if msg == "realm" then
+        local region,ruleset,faction=detectedIdentity()
+        print("Guildsync: region=" .. (region~="" and region or "unknown") .. ", ruleset=" .. (ruleset~="" and ruleset or "unknown") .. ", faction=" .. (faction~="" and faction or "unknown"))
+    elseif msg == "debug" then
         if C_Calendar and C_Calendar.GetGuildEventInfo then
             local ok, info = pcall(C_Calendar.GetGuildEventInfo,1)
             if ok and type(info)=="table" then for k,v in pairs(info) do print(tostring(k),tostring(v)); if type(v)=="table" then for a,b in pairs(v) do print("  "..tostring(a),tostring(b)) end end end else print(tostring(info)) end
@@ -242,7 +276,7 @@ SlashCmdList.GUILDSYNC = function(msg)
     elseif msg == "sync" then
         export()
     elseif msg == "export" then export()
-    else print("Guildsync: /gs export | /gs sync | /gs debug | /gs auto on | /gs auto off") end
+    else print("Guildsync: /gs export | /gs sync | /gs debug | /gs realm | /gs auto on | /gs auto off") end
 end
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_LOGOUT")
