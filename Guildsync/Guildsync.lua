@@ -137,17 +137,17 @@ local function finish(data, automatic)
     GuildsyncDB = {payload=payload, autoEnabled=autoEnabled}
     local total = 0
     for _,event in ipairs(data.events) do total = total + #(event.participants or {}) end
-    print("|cff55ff88Guildsync:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
-    if not automatic then print("|cffffff00Guildsync:|r Type /reload manually or log out to write SavedVariables to disk.") end
+    print("|cff55ff88Guildwatch:|r " .. #data.events .. " events, " .. total .. " participant entries prepared (" .. #payload .. " bytes).")
+    if not automatic then print("|cffffff00Guildwatch:|r Type /reload manually or log out to write SavedVariables to disk.") end
 end
 local function export(automatic)
     if automatic and busy() then return end
     requestRoster()
     lastAttempt = GetTime()
-    if scan then print("Guildsync: scan already running"); return end
+    if scan then print("Guildwatch: scan already running"); return end
     if automatic and C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
     local ok, data, err = pcall(collect)
-    if not ok or not data then print("Guildsync: " .. tostring(ok and err or data)); return end
+    if not ok or not data then print("Guildwatch: " .. tostring(ok and err or data)); return end
     scan = true
     local i, failures = 0, 0
     local function nextEvent()
@@ -155,14 +155,14 @@ local function export(automatic)
         local e = data.events[i]
         if not e then
             scan = nil
-            print("Guildsync: " .. failures .. " participant lists unavailable.")
+            print("Guildwatch: " .. failures .. " participant lists unavailable.")
             if automatic and (failures > 0 or #data.events == 0) then
-                print("Guildsync: incomplete automatic scan; previous snapshot retained. Use /gs sync to export an intentionally empty calendar.")
+                print("Guildwatch: incomplete automatic scan; previous snapshot retained. Use /gs sync to export an intentionally empty calendar.")
             else finish(data, automatic) end
             return
         end
         local function skip(reason)
-            print("Guildsync: " .. e.title .. ": " .. tostring(reason or "unknown error"))
+            print("Guildwatch: " .. e.title .. ": " .. tostring(reason or "unknown error"))
             failures = failures + 1
             e.participantsComplete = false
             C_Timer.After(0.3,nextEvent)
@@ -174,7 +174,7 @@ local function export(automatic)
         if day.eventID and tostring(day.eventID) ~= e.id and day.title ~= e.title then skip("event mismatch: " .. tostring(day.eventID) .. " / " .. tostring(day.title)); return end
         if automatic and busy() then
             scan = nil
-            print("Guildsync: automatic scan deferred; previous snapshot retained.")
+            print("Guildwatch: automatic scan deferred; previous snapshot retained.")
             return
         end
         if C_Calendar.IsEventOpen() then C_Calendar.CloseEvent() end
@@ -220,7 +220,7 @@ local function export(automatic)
                     end
                 end
                 if valid then
-                    print("Guildsync: " .. e.title .. ": " .. n .. " participants")
+                    print("Guildwatch: " .. e.title .. ": " .. n .. " participants")
                     e.participants=list
                     e.participantsComplete=true
                     e.description=info.description or ""
@@ -238,7 +238,7 @@ local function export(automatic)
         end
         C_Timer.After(0.25,read)
     end
-    print("Guildsync: scanning participant lists. Do not interact with calendar.")
+    print("Guildwatch: scanning participant lists. Do not interact with calendar.")
     nextEvent()
 end
 local function automaticTick()
@@ -254,10 +254,12 @@ local function queueAutomatic()
 end
 SLASH_GUILDSYNC1 = "/gs"
 SLASH_GUILDSYNC2 = "/guildsync"
+SLASH_GUILDSYNC3 = "/guildwatch"
+SLASH_GUILDSYNC4 = "/gw"
 SlashCmdList.GUILDSYNC = function(msg)
     if msg == "realm" then
         local region,ruleset,faction=detectedIdentity()
-        print("Guildsync: region=" .. (region~="" and region or "unknown") .. ", ruleset=" .. (ruleset~="" and ruleset or "unknown") .. ", faction=" .. (faction~="" and faction or "unknown"))
+        print("Guildwatch: region=" .. (region~="" and region or "unknown") .. ", ruleset=" .. (ruleset~="" and ruleset or "unknown") .. ", faction=" .. (faction~="" and faction or "unknown"))
     elseif msg == "debug" then
         if C_Calendar and C_Calendar.GetGuildEventInfo then
             local ok, info = pcall(C_Calendar.GetGuildEventInfo,1)
@@ -267,7 +269,7 @@ SlashCmdList.GUILDSYNC = function(msg)
         autoEnabled = false
         if not GuildsyncDB then GuildsyncDB = {} end
         GuildsyncDB.autoEnabled = false
-        print("Guildsync: automatic scans disabled.")
+        print("Guildwatch: automatic scans disabled.")
     elseif msg == "auto on" then
         autoEnabled = true
         if not GuildsyncDB then GuildsyncDB = {} end
@@ -276,7 +278,7 @@ SlashCmdList.GUILDSYNC = function(msg)
     elseif msg == "sync" then
         export()
     elseif msg == "export" then export()
-    else print("Guildsync: /gs export | /gs sync | /gs debug | /gs realm | /gs auto on | /gs auto off") end
+    else print("Guildwatch: /gs export | /gs sync | /gs debug | /gs realm | /gs auto on | /gs auto off") end
 end
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_LOGOUT")
@@ -290,7 +292,7 @@ f:SetScript("OnEvent",function(_,event)
         if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
         C_Timer.After(20, automaticTick)
         C_Timer.NewTicker(300, automaticTick)
-        print("Guildsync: automatic calendar scans enabled by default; disk export on logout or /reload.")
+        print("Guildwatch: automatic calendar scans enabled by default; disk export on logout or /reload.")
     elseif event=="PLAYER_REGEN_ENABLED" then
         if not scan then closeOwnedEvent() end
         queueAutomatic()

@@ -1,6 +1,6 @@
-# Guildsync Addon v0.3.0
+# Guildwatch Addon v0.3.0
 
-Copy Guildsync into Interface/AddOns or install it using the Guildsync Windows client. Enable the addon in WoW Forever.
+Copy Guildsync into Interface/AddOns or install it using the Guildwatch Windows client. Enable the addon in WoW Forever.
 
 Automatic scans run after login, every five minutes and after supported calendar change notifications. They defer while in combat or while the visible calendar is in use. The addon stores its latest completed snapshot in SavedVariables. WoW flushes that data only when logging out, exiting or manually reloading the UI. No automatic reload is performed.
 
@@ -13,4 +13,7 @@ An incomplete or empty automatic scan retains the previous snapshot to avoid acc
 
 Ginvite integration is handled separately by the desktop client; the addon does not depend on Ginvite.
 
-Source: https://github.com/Motrish/Guildsync_Sync and https://github.com/Motrish/Guildsync_Server
+Source: https://github.com/Motrish/Guildwatch_Sync and https://github.com/Motrish/Guildwatch_Server
+
+## Rebranding
+The visible addon name is Guildwatch. Commands `/guildwatch` and `/gw` are available in addition to the existing `/guildsync` and `/gs`. The Guildsync installation folder, TOC/Lua filenames, GuildsyncDB SavedVariables and ZIP asset remain unchanged to preserve installed data and compatibility with existing clients.
