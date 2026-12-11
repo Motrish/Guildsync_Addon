@@ -2,7 +2,7 @@
 
 Copy Guildsync into Interface/AddOns or install it using the Guildwatch Windows client. Enable the addon in WoW Forever.
 
-Automatic scans run after login, every five minutes and after supported calendar change notifications. They defer while in combat or while the visible calendar is in use. The addon stores its latest completed snapshot in SavedVariables. WoW flushes that data only when logging out, exiting or manually reloading the UI. No automatic reload is performed.
+Automatic scans run after login, every five minutes and after supported calendar change notifications. They defer while in combat or while the visible calendar is in use. The addon stores its latest completed snapshot in SavedVariables. WoW flushes that data only when logging out, exiting or manually reloading the UI. Ordinary zone or instance loading screens do not normally flush SavedVariables. No automatic reload is performed. Automatic scans are silent, including failed or incomplete scans. Explicit manual commands still show diagnostic messages.
 
 Commands:
 - /gs sync or /gs export: manually scan the calendar, then use /reload or log out to write the export.
